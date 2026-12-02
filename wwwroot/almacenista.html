@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Almacén: entradas - Control de inventario</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@500;600;700&amp;display=swap" />
+		<link rel="stylesheet" href="css/estilos.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<div class="marca">
+				<span class="marca-logo" aria-hidden="true"></span>
+				<div>
+					<strong>Tienda Optativa</strong>
+					<small>Entradas de mercancía</small>
+				</div>
+			</div>
+			<div class="sesion">
+				<div class="sesion-datos">
+					<span id="nombreUsuario"></span>
+					<span id="rolUsuario"></span>
+				</div>
+				<button class="btn claro chico" id="btnSalir" type="button">Cerrar sesión</button>
+			</div>
+		</header>
+
+		<div class="banco">
+			<div class="columna-riel">
+				<aside class="riel">
+					<form id="formEntrada">
+						<h2>Registrar entrada</h2>
+						<p class="ayuda">Suma las unidades recibidas al stock del producto.</p>
+						<div class="campo">
+							<label for="aProducto">Producto</label>
+							<select id="aProducto" required="required"></select>
+						</div>
+						<div class="campo">
+							<label for="aCantidad">Cantidad recibida</label>
+							<input id="aCantidad" type="number" min="1" step="1" required="required" />
+						</div>
+						<div class="campo">
+							<label for="aMotivo">Motivo o proveedor</label>
+							<input id="aMotivo" type="text" maxlength="500" required="required" placeholder="Compra a proveedor, devolución..." />
+						</div>
+						<button class="btn primario ancho" type="submit">Registrar entrada</button>
+					</form>
+				</aside>
+
+				<aside class="riel">
+					<h2>Categorías</h2>
+					<p class="ayuda">Al eliminar una categoría, sus productos quedan sin categoría.</p>
+					<form id="formCategoria" class="agregar">
+						<input id="cNombre" type="text" maxlength="100" required="required" placeholder="Nueva categoría" aria-label="Nombre de la nueva categoría" />
+						<button class="btn primario" type="submit">Agregar</button>
+					</form>
+					<ul class="lista" id="listaCategorias"></ul>
+				</aside>
+			</div>
+
+			<main class="mesa">
+				<div id="alertas"></div>
+
+				<div class="barra">
+					<input id="buscar" type="search" placeholder="Buscar por nombre o categoría" aria-label="Buscar producto" />
+					<button class="btn borde" id="btnRecargar" type="button">Recargar</button>
+				</div>
+				<div class="tabla-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th class="num">ID</th>
+								<th>Producto</th>
+								<th>Categoría</th>
+								<th>Stock</th>
+							</tr>
+						</thead>
+						<tbody id="tbodyInv"></tbody>
+					</table>
+				</div>
+			</main>
+		</div>
+
+		<script src="js/comun.js"></script>
+		<script>
+			(function () {
+			const usuario = Sesion.requerir(["almacenista"]);
+			if (!usuario) return;
+			montarCabecera(usuario);
+
+			let productos = [];
+
+			async function cargarTodo() {
+			try {
+			const [inv, alertas, cats] = await Promise.all([
+			api("/productos"), api("/productos/alertas"), api("/categorias"),
+			]);
+			productos = inv.productos;
+			pintarAlertas($("alertas"), alertas.alertas_stock);
+			pintarTabla();
+			pintarCategorias(cats.categorias);
+			llenarSelect($("aProducto"),
+			productos.map((p) => ({ id: p.id_producto, texto: p.producto + " (" + p.stock_actual + " ud.)" })),
+			"id", "texto", "Selecciona un producto");
+			} catch (e) {
+			toast(e.message, "error");
+			}
+			}
+
+			function pintarTabla() {
+			const lista = productos.filter((p) => coincide($("buscar").value, p.producto, p.categoria));
+			$("tbodyInv").innerHTML = lista.length
+			? lista.map((p) => `
+			<tr class="${!(p.stock_actual > p.stock_minimo) ? 'bajo' : ''}">
+				<td class="num">${p.id_producto}</td>
+				<td>
+					<strong>${esc(p.producto)}</strong>
+				</td>
+				<td>${esc(p.categoria || "Sin categoría")}</td>
+				<td>${medidorStock(p.stock_actual, p.stock_minimo)}</td>
+			</tr>`).join("")
+			: `<tr>
+				<td colspan="4" class="vacio">No hay productos que coincidan con la búsqueda.</td>
+			</tr>`;
+			}
+
+			function pintarCategorias(cats) {
+			$("listaCategorias").innerHTML = cats.length
+			? cats.map((c) => `
+			<li>
+				<span>${esc(c.nombre)}</span>
+				<button class="btn peligro chico" type="button" data-id="${c.id_categoria}" data-nombre="${esc(c.nombre)}">Eliminar</button>
+			</li>`).join("")
+			: `<li class="vacio">Todavía no hay categorías. Agrega la primera.</li>`;
+			}
+
+			$("buscar").addEventListener("input", pintarTabla);
+			$("btnRecargar").addEventListener("click", cargarTodo);
+
+			$("formEntrada").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await enviarMovimiento({
+			id_producto: Number($("aProducto").value),
+			tipo_movimiento: "ENTRADA",
+			cantidad: Number($("aCantidad").value),
+			motivo: $("aMotivo").value.trim(),
+			});
+			toast(r.mensaje + " Stock: " + r.stock_anterior + " a " + r.stock_actual + ".");
+			form.reset();
+			await cargarTodo();
+			});
+			});
+
+			$("formCategoria").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await api("/categorias", { metodo: "POST", cuerpo: { nombre: $("cNombre").value.trim() } });
+			toast(r.mensaje + ".");
+			form.reset();
+			await cargarTodo();
+			});
+			});
+
+			$("listaCategorias").addEventListener("click", async (e) => {
+			const btn = e.target.closest("button[data-id]");
+			if (!btn) return;
+			if (!confirm('¿Eliminar la categoría "' + btn.dataset.nombre + '"?')) return;
+			try {
+			const r = await api("/categorias/" + btn.dataset.id, { metodo: "DELETE" });
+			toast(r.mensaje + ".");
+			await cargarTodo();
+			} catch (err) {
+			toast(err.message, "error");
+			}
+			});
+
+			cargarTodo();
+			})();
+		</script>
+	</body>
+</html>

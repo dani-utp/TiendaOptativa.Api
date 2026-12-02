@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Administración - Control de inventario</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@500;600;700&amp;display=swap" />
+		<link rel="stylesheet" href="css/estilos.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<div class="marca">
+				<span class="marca-logo" aria-hidden="true"></span>
+				<div>
+					<strong>Tienda Optativa</strong>
+					<small>Panel de administración</small>
+				</div>
+			</div>
+			<div class="sesion">
+				<div class="sesion-datos">
+					<span id="nombreUsuario"></span>
+					<span id="rolUsuario"></span>
+				</div>
+				<button class="btn claro chico" id="btnSalir" type="button">Cerrar sesión</button>
+			</div>
+		</header>
+
+		<div class="banco">
+			<aside class="riel">
+				<div class="conmutador" role="group" aria-label="Elegir acción">
+					<button type="button" id="btnVerMov" aria-pressed="true">Movimiento</button>
+					<button type="button" id="btnVerProd" aria-pressed="false">Nuevo producto</button>
+				</div>
+
+				<form id="formMovimiento">
+					<h2>Registrar movimiento</h2>
+					<p class="ayuda" id="ayudaMov">Suma unidades al stock.</p>
+					<div class="campo">
+						<label for="mProducto">Producto</label>
+						<select id="mProducto" required="required"></select>
+					</div>
+					<div class="fila">
+						<div class="campo">
+							<label for="mTipo">Tipo</label>
+							<select id="mTipo">
+								<option value="ENTRADA">Entrada</option>
+								<option value="SALIDA">Salida</option>
+								<option value="AJUSTE">Ajuste</option>
+							</select>
+						</div>
+						<div class="campo">
+							<label for="mCantidad">Cantidad</label>
+							<input id="mCantidad" type="number" min="1" step="1" required="required" />
+						</div>
+					</div>
+					<div class="campo">
+						<label for="mMotivo">Motivo</label>
+						<input id="mMotivo" type="text" maxlength="500" required="required" placeholder="Compra, merma, conteo físico..." />
+					</div>
+					<button class="btn primario ancho" type="submit">Registrar movimiento</button>
+				</form>
+
+				<form id="formProducto" hidden="hidden">
+					<h2>Nuevo producto</h2>
+					<p class="ayuda">El stock inicial queda registrado en el inventario.</p>
+					<div class="campo">
+						<label for="pCodigo">Código de barras</label>
+						<input id="pCodigo" type="text" maxlength="50" required="required" />
+					</div>
+					<div class="campo">
+						<label for="pNombre">Nombre</label>
+						<input id="pNombre" type="text" maxlength="150" required="required" />
+					</div>
+					<div class="campo">
+						<label for="pDescripcion">Descripción</label>
+						<textarea id="pDescripcion"></textarea>
+					</div>
+					<div class="fila">
+						<div class="campo">
+							<label for="pCategoria">Categoría</label>
+							<select id="pCategoria"></select>
+						</div>
+						<div class="campo">
+							<label for="pProveedor">Proveedor</label>
+							<select id="pProveedor"></select>
+						</div>
+					</div>
+					<div class="fila">
+						<div class="campo">
+							<label for="pCompra">Precio de compra</label>
+							<input id="pCompra" type="number" min="0" step="0.01" required="required" />
+						</div>
+						<div class="campo">
+							<label for="pVenta">Precio de venta</label>
+							<input id="pVenta" type="number" min="0" step="0.01" required="required" />
+						</div>
+					</div>
+					<div class="fila">
+						<div class="campo">
+							<label for="pStock">Stock inicial</label>
+							<input id="pStock" type="number" min="0" step="1" value="0" required="required" />
+						</div>
+						<div class="campo">
+							<label for="pMinimo">Stock mínimo</label>
+							<input id="pMinimo" type="number" min="0" step="1" value="5" required="required" />
+						</div>
+					</div>
+					<button class="btn primario ancho" type="submit">Guardar producto</button>
+				</form>
+			</aside>
+
+			<main class="mesa">
+				<div class="resumen">
+					<div>
+						<b id="kProductos">0</b>
+						<span>productos</span>
+					</div>
+					<div>
+						<b id="kUnidades">0</b>
+						<span>unidades en stock</span>
+					</div>
+					<div id="kBajoCaja">
+						<b id="kBajo">0</b>
+						<span>bajo el mínimo</span>
+					</div>
+				</div>
+
+				<div id="alertas"></div>
+
+				<div class="pestanas" role="tablist">
+					<button type="button" role="tab" id="tabInv" aria-selected="true">Inventario</button>
+					<button type="button" role="tab" id="tabHist" aria-selected="false">Historial</button>
+				</div>
+
+				<div id="vistaInv">
+					<div class="barra">
+						<input id="buscar" type="search" placeholder="Buscar por nombre, código o categoría" aria-label="Buscar producto" />
+						<button class="btn borde" id="btnRecargar" type="button">Recargar</button>
+					</div>
+					<div class="tabla-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th class="num">ID</th>
+									<th>Código</th>
+									<th>Producto</th>
+									<th>Categoría</th>
+									<th>Proveedor</th>
+									<th>Stock</th>
+									<th class="num">Precio de venta</th>
+									<th></th>
+								</tr>
+							</thead>
+							<tbody id="tbodyInv"></tbody>
+						</table>
+					</div>
+				</div>
+
+				<div id="vistaHist" hidden="hidden">
+					<div class="tabla-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th>Fecha</th>
+									<th>Producto</th>
+									<th>Tipo</th>
+									<th class="num">Cantidad</th>
+									<th>Motivo</th>
+								</tr>
+							</thead>
+							<tbody id="tbodyHist"></tbody>
+						</table>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<dialog id="dlgEditar">
+			<form id="formEditar">
+				<h2>Editar producto</h2>
+				<p class="ayuda" id="eStockInfo"></p>
+				<input type="hidden" id="eId" />
+				<div class="campo">
+					<label for="eCodigo">Código de barras</label>
+					<input id="eCodigo" type="text" maxlength="50" required="required" />
+				</div>
+				<div class="campo">
+					<label for="eNombre">Nombre</label>
+					<input id="eNombre" type="text" maxlength="150" required="required" />
+				</div>
+				<div class="campo">
+					<label for="eDescripcion">Descripción</label>
+					<textarea id="eDescripcion"></textarea>
+				</div>
+				<div class="fila">
+					<div class="campo">
+						<label for="eCategoria">Categoría</label>
+						<select id="eCategoria"></select>
+					</div>
+					<div class="campo">
+						<label for="eProveedor">Proveedor</label>
+						<select id="eProveedor"></select>
+					</div>
+				</div>
+				<div class="fila">
+					<div class="campo">
+						<label for="eCompra">Precio de compra</label>
+						<input id="eCompra" type="number" min="0" step="0.01" required="required" />
+					</div>
+					<div class="campo">
+						<label for="eVenta">Precio de venta</label>
+						<input id="eVenta" type="number" min="0" step="0.01" required="required" />
+					</div>
+				</div>
+				<div class="campo">
+					<label for="eMinimo">Stock mínimo</label>
+					<input id="eMinimo" type="number" min="0" step="1" required="required" />
+				</div>
+				<div class="dialogo-pie">
+					<button class="btn borde" id="btnCancelarEdicion" type="button">Cancelar</button>
+					<button class="btn primario" type="submit">Guardar cambios</button>
+				</div>
+			</form>
+		</dialog>
+
+		<script src="js/comun.js"></script>
+		<script>
+			(function () {
+			const usuario = Sesion.requerir(["administrador"]);
+			if (!usuario) return;
+			montarCabecera(usuario);
+
+			let productos = [], categorias = [], proveedores = [];
+
+			const AYUDAS = {
+			ENTRADA: "Suma unidades al stock.",
+			SALIDA: "Resta unidades; no puede dejar el stock en negativo.",
+			AJUSTE: "La cantidad que escribas será el nuevo stock total del producto.",
+			};
+			const ETIQUETA_TIPO = { ENTRADA: "Entrada", SALIDA: "Salida", AJUSTE: "Ajuste" };
+
+			/* ---------- Carga de datos ---------- */
+			async function cargarTodo() {
+			try {
+			const [inv, alertas, cats, provs] = await Promise.all([
+			api("/productos"), api("/productos/alertas"), api("/categorias"), api("/proveedores"),
+			]);
+			productos = inv.productos;
+			categorias = cats.categorias;
+			proveedores = provs.proveedores;
+			const bajos = alertas.alertas_stock;
+
+			$("kProductos").textContent = productos.length;
+			$("kUnidades").textContent = productos.reduce((suma, p) => suma + p.stock_actual, 0);
+			$("kBajo").textContent = bajos.length;
+			$("kBajoCaja").classList.toggle("bajo", bajos.length > 0);
+			pintarAlertas($("alertas"), bajos);
+
+			pintarTabla();
+
+			llenarSelect($("mProducto"),
+			productos.map((p) => ({ id: p.id_producto, texto: p.producto + " (" + p.stock_actual + " ud.)" })),
+			"id", "texto", "Selecciona un producto");
+			for (const id of ["pCategoria", "eCategoria"]) llenarSelect($(id), categorias, "id_categoria", "nombre", "Sin categoría");
+			for (const id of ["pProveedor", "eProveedor"]) llenarSelect($(id), proveedores, "id_proveedor", "nombre_empresa", "Sin proveedor");
+			} catch (e) {
+			toast(e.message, "error");
+			}
+			}
+
+			function pintarTabla() {
+			const lista = productos.filter((p) => coincide($("buscar").value, p.producto, p.codigo_barras, p.categoria));
+			$("tbodyInv").innerHTML = lista.length
+			? lista.map((p) => `
+			<tr class="${!(p.stock_actual > p.stock_minimo) ? 'bajo' : ''}">
+				<td class="num">${p.id_producto}</td>
+				<td>${esc(p.codigo_barras)}</td>
+				<td>
+					<strong>${esc(p.producto)}</strong>
+				</td>
+				<td>${esc(p.categoria || "Sin categoría")}</td>
+				<td>${esc(p.proveedor || "Sin proveedor")}</td>
+				<td>${medidorStock(p.stock_actual, p.stock_minimo)}</td>
+				<td class="num">${moneda(p.precio_venta)}</td>
+				<td>
+					<div class="acciones">
+						<button class="btn borde chico" type="button" data-accion="editar" data-id="${p.id_producto}">Editar</button>
+						<button class="btn peligro chico" type="button" data-accion="eliminar" data-id="${p.id_producto}" data-nombre="${esc(p.producto)}">Eliminar</button>
+					</div>
+				</td>
+			</tr>`).join("")
+			: `<tr>
+				<td colspan="8" class="vacio">No hay productos que coincidan con la búsqueda.</td>
+			</tr>`;
+			}
+
+			async function cargarHistorial() {
+			try {
+			const d = await api("/movimientos");
+			$("tbodyHist").innerHTML = d.movimientos.length
+			? d.movimientos.map((m) => `
+			<tr>
+				<td>${fechaCorta(m.fecha_movimiento)}</td>
+				<td>${esc(m.producto || "Producto eliminado")}</td>
+				<td>
+					<span class="tipo ${String(m.tipo_movimiento).toLowerCase()}">${esc(ETIQUETA_TIPO[m.tipo_movimiento] || m.tipo_movimiento)}</span>
+				</td>
+				<td class="num">${m.cantidad}</td>
+				<td>${esc(m.motivo)}</td>
+			</tr>`).join("")
+			: `<tr>
+				<td colspan="5" class="vacio">Todavía no hay movimientos registrados.</td>
+			</tr>`;
+			} catch (e) {
+			toast(e.message, "error");
+			}
+			}
+
+			/* ---------- Pestañas y panel lateral ---------- */
+			function mostrarPestana(historial) {
+			$("vistaInv").hidden = historial;
+			$("vistaHist").hidden = !historial;
+			$("tabInv").setAttribute("aria-selected", String(!historial));
+			$("tabHist").setAttribute("aria-selected", String(historial));
+			if (historial) cargarHistorial();
+			}
+			function mostrarPanel(esMovimiento) {
+			$("formMovimiento").hidden = !esMovimiento;
+			$("formProducto").hidden = esMovimiento;
+			$("btnVerMov").setAttribute("aria-pressed", String(esMovimiento));
+			$("btnVerProd").setAttribute("aria-pressed", String(!esMovimiento));
+			}
+			$("tabInv").addEventListener("click", () => mostrarPestana(false));
+			$("tabHist").addEventListener("click", () => mostrarPestana(true));
+			$("btnVerMov").addEventListener("click", () => mostrarPanel(true));
+			$("btnVerProd").addEventListener("click", () => mostrarPanel(false));
+			$("buscar").addEventListener("input", pintarTabla);
+			$("btnRecargar").addEventListener("click", cargarTodo);
+			$("mTipo").addEventListener("change", () => { $("ayudaMov").textContent = AYUDAS[$("mTipo").value]; });
+
+			/* ---------- Registrar movimiento ---------- */
+			$("formMovimiento").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await enviarMovimiento({
+			id_producto: Number($("mProducto").value),
+			tipo_movimiento: $("mTipo").value,
+			cantidad: Number($("mCantidad").value),
+			motivo: $("mMotivo").value.trim(),
+			});
+			toast(r.mensaje + " Stock: " + r.stock_anterior + " a " + r.stock_actual + ".");
+			form.reset();
+			$("ayudaMov").textContent = AYUDAS.ENTRADA;
+			await cargarTodo();
+			if (!$("vistaHist").hidden) await cargarHistorial();
+			});
+			});
+
+			/* ---------- Nuevo producto ---------- */
+			$("formProducto").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await api("/productos", {
+			metodo: "POST",
+			cuerpo: {
+			codigo_barras: $("pCodigo").value.trim(),
+			nombre: $("pNombre").value.trim(),
+			descripcion: $("pDescripcion").value.trim() || null,
+			id_categoria: $("pCategoria").value ? Number($("pCategoria").value) : null,
+			id_proveedor: $("pProveedor").value ? Number($("pProveedor").value) : null,
+			precio_compra: Number($("pCompra").value),
+			precio_venta: Number($("pVenta").value),
+			stock_actual: Number($("pStock").value),
+			stock_minimo: Number($("pMinimo").value),
+			},
+			});
+			toast(r.mensaje + ".");
+			form.reset();
+			await cargarTodo();
+			});
+			});
+
+			/* ---------- Editar y eliminar ---------- */
+			$("tbodyInv").addEventListener("click", async (e) => {
+			const btn = e.target.closest("button[data-accion]");
+			if (!btn) return;
+			const id = Number(btn.dataset.id);
+
+			if (btn.dataset.accion === "eliminar") {
+			if (!confirm('¿Eliminar "' + btn.dataset.nombre + '"? También se borrará su historial de movimientos.')) return;
+			try {
+			const r = await api("/productos/" + id, { metodo: "DELETE" });
+			toast(r.mensaje + ".");
+			await cargarTodo();
+			} catch (err) {
+			toast(err.message, "error");
+			}
+			return;
+			}
+
+			try {
+			const { producto: p } = await api("/productos/" + id);
+			$("eId").value = p.id_producto;
+			$("eCodigo").value = p.codigo_barras ?? "";
+			$("eNombre").value = p.nombre;
+			$("eDescripcion").value = p.descripcion ?? "";
+			$("eCategoria").value = p.id_categoria ?? "";
+			$("eProveedor").value = p.id_proveedor ?? "";
+			$("eCompra").value = p.precio_compra;
+			$("eVenta").value = p.precio_venta;
+			$("eMinimo").value = p.stock_minimo;
+			$("eStockInfo").textContent = "Stock actual: " + p.stock_actual + " ud. El stock solo cambia con movimientos.";
+			$("dlgEditar").showModal();
+			} catch (err) {
+			toast(err.message, "error");
+			}
+			});
+
+			$("btnCancelarEdicion").addEventListener("click", () => $("dlgEditar").close());
+
+			$("formEditar").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await api("/productos/" + $("eId").value, {
+			metodo: "PUT",
+			cuerpo: {
+			codigo_barras: $("eCodigo").value.trim(),
+			nombre: $("eNombre").value.trim(),
+			descripcion: $("eDescripcion").value.trim() || null,
+			id_categoria: $("eCategoria").value ? Number($("eCategoria").value) : null,
+			id_proveedor: $("eProveedor").value ? Number($("eProveedor").value) : null,
+			precio_compra: Number($("eCompra").value),
+			precio_venta: Number($("eVenta").value),
+			stock_minimo: Number($("eMinimo").value),
+			},
+			});
+			$("dlgEditar").close();
+			toast(r.mensaje + ".");
+			await cargarTodo();
+			});
+			});
+
+			cargarTodo();
+			})();
+		</script>
+	</body>
+</html>

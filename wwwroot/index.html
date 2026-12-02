@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Iniciar sesión - Control de inventario</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@500;600;700&amp;display=swap" />
+  <link rel="stylesheet" href="css/estilos.css" />
+</head>
+<body>
+  <div class="login">
+    <section class="login-info" aria-label="Accesos disponibles">
+      <div>
+        <h1>Control de inventario</h1>
+        <p class="sub">Tienda Optativa</p>
+        <dl class="accesos">
+          <div>
+            <dt>Administrador</dt>
+            <dd>Da de alta y edita productos, registra cualquier movimiento y revisa el historial.</dd>
+          </div>
+          <div>
+            <dt>Almacenista</dt>
+            <dd>Registra las entradas de mercancía y organiza las categorías.</dd>
+          </div>
+          <div>
+            <dt>Ventas</dt>
+            <dd>Registra las salidas y consulta existencias y precios.</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="codigo-barras" aria-hidden="true"></div>
+    </section>
+
+    <section class="login-form">
+      <form id="formLogin" novalidate="novalidate">
+        <h2>Iniciar sesión</h2>
+        <p class="ayuda">Escribe tu usuario o correo y tu contraseña.</p>
+        <div class="campo">
+          <label for="login">Usuario o correo</label>
+          <input id="login" type="text" autocomplete="username" autofocus="autofocus" />
+        </div>
+        <div class="campo">
+          <label for="password">Contraseña</label>
+          <div class="con-boton">
+            <input id="password" type="password" autocomplete="current-password" />
+            <button class="btn borde" id="verPass" type="button" aria-controls="password">Mostrar</button>
+          </div>
+        </div>
+        <p class="error" id="errorLogin" role="alert" hidden="hidden"></p>
+        <button class="btn primario ancho" id="btnEntrar" type="submit">Entrar</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="js/comun.js"></script>
+  <script>
+    // Si ya hay sesión abierta, va directo a su página
+    const actual = Sesion.obtener();
+    if (actual) {
+      if (RUTAS_POR_ROL[actual.rol]) location.replace(RUTAS_POR_ROL[actual.rol]);
+    }
+
+    const errorBox = $("errorLogin");
+    const mostrarError = (msg) => { errorBox.textContent = msg; errorBox.hidden = false; };
+
+    $("verPass").addEventListener("click", () => {
+      const campo = $("password");
+      const oculto = campo.type === "password";
+      campo.type = oculto ? "text" : "password";
+      $("verPass").textContent = oculto ? "Ocultar" : "Mostrar";
+    });
+
+    $("formLogin").addEventListener("submit", (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+
+      const login = $("login").value.trim();
+      const password = $("password").value;
+      if (!login || !password) return mostrarError("Escribe tu usuario o correo y tu contraseña.");
+
+      conBoton($("btnEntrar"), async () => {
+        try {
+          const datos = await api("/auth/login", { metodo: "POST", cuerpo: { login, password } });
+          const usuario = datos.usuario;
+          usuario.rol = normalizarRol(usuario.rol);
+
+          const destino = RUTAS_POR_ROL[usuario.rol];
+          if (!destino) {
+            throw new Error("Tu usuario no tiene un rol válido. Debe ser administrador, almacenista o ventas.");
+          }
+          Sesion.guardar(usuario);
+          location.href = destino;
+        } catch (err) {
+          mostrarError(err.message);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Ventas: salidas - Control de inventario</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@500;600;700&amp;display=swap" />
+		<link rel="stylesheet" href="css/estilos.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<div class="marca">
+				<span class="marca-logo" aria-hidden="true"></span>
+				<div>
+					<strong>Tienda Optativa</strong>
+					<small>Salidas de producto</small>
+				</div>
+			</div>
+			<div class="sesion">
+				<div class="sesion-datos">
+					<span id="nombreUsuario"></span>
+					<span id="rolUsuario"></span>
+				</div>
+				<button class="btn claro chico" id="btnSalir" type="button">Cerrar sesión</button>
+			</div>
+		</header>
+
+		<div class="banco">
+			<aside class="riel">
+				<form id="formSalida">
+					<h2>Registrar salida</h2>
+					<p class="ayuda">Resta del stock las unidades que salen del almacén.</p>
+					<div class="campo">
+						<label for="vProducto">Producto</label>
+						<select id="vProducto" required="required"></select>
+						<small id="vDisponible"></small>
+					</div>
+					<div class="campo">
+						<label for="vCantidad">Cantidad a retirar</label>
+						<input id="vCantidad" type="number" min="1" step="1" required="required" />
+					</div>
+					<div class="campo">
+						<label for="vMotivo">Motivo o destino</label>
+						<input id="vMotivo" type="text" maxlength="500" required="required" placeholder="Venta en mostrador, merma..." />
+					</div>
+					<button class="btn primario ancho" type="submit">Registrar salida</button>
+				</form>
+			</aside>
+
+			<main class="mesa">
+				<div id="alertas"></div>
+
+				<div class="barra">
+					<input id="buscar" type="search" placeholder="Buscar por nombre, código o categoría" aria-label="Buscar producto" />
+					<button class="btn borde" id="btnRecargar" type="button">Recargar</button>
+				</div>
+				<div class="tabla-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>Producto</th>
+								<th>Categoría</th>
+								<th class="num">Precio de venta</th>
+								<th>Stock</th>
+							</tr>
+						</thead>
+						<tbody id="tbodyInv"></tbody>
+					</table>
+				</div>
+			</main>
+		</div>
+
+		<script src="js/comun.js"></script>
+		<script>
+			(function () {
+			const usuario = Sesion.requerir(["ventas"]);
+			if (!usuario) return;
+			montarCabecera(usuario);
+
+			let productos = [];
+
+			async function cargarTodo() {
+			try {
+			const [inv, alertas] = await Promise.all([api("/productos"), api("/productos/alertas")]);
+			productos = inv.productos;
+			pintarAlertas($("alertas"), alertas.alertas_stock);
+			pintarTabla();
+			llenarSelect($("vProducto"),
+			productos.map((p) => ({ id: p.id_producto, texto: p.producto + " (" + p.stock_actual + " ud.)" })),
+			"id", "texto", "Selecciona un producto");
+			mostrarDisponible();
+			} catch (e) {
+			toast(e.message, "error");
+			}
+			}
+
+			function pintarTabla() {
+			const lista = productos.filter((p) => coincide($("buscar").value, p.producto, p.codigo_barras, p.categoria));
+			$("tbodyInv").innerHTML = lista.length
+			? lista.map((p) => `
+			<tr class="${!(p.stock_actual > p.stock_minimo) ? 'bajo' : ''}">
+				<td>
+					<strong>${esc(p.producto)}</strong>
+				</td>
+				<td>${esc(p.categoria || "Sin categoría")}</td>
+				<td class="num">${moneda(p.precio_venta)}</td>
+				<td>${medidorStock(p.stock_actual, p.stock_minimo)}</td>
+			</tr>`).join("")
+			: `<tr>
+				<td colspan="4" class="vacio">No hay productos que coincidan con la búsqueda.</td>
+			</tr>`;
+			}
+
+			// Muestra cuántas unidades hay y limita la cantidad que se puede escribir
+			function mostrarDisponible() {
+			const p = productos.find((x) => String(x.id_producto) === $("vProducto").value);
+			const cantidad = $("vCantidad");
+			if (!p) {
+			$("vDisponible").textContent = "";
+			cantidad.removeAttribute("max");
+			return;
+			}
+			$("vDisponible").textContent = p.stock_actual > 0
+			? "Disponibles: " + p.stock_actual + " ud."
+			: "Sin existencias: no se puede registrar una salida.";
+			if (p.stock_actual > 0) cantidad.max = p.stock_actual; else cantidad.removeAttribute("max");
+			}
+
+			$("vProducto").addEventListener("change", mostrarDisponible);
+			$("buscar").addEventListener("input", pintarTabla);
+			$("btnRecargar").addEventListener("click", cargarTodo);
+
+			$("formSalida").addEventListener("submit", (e) => {
+			e.preventDefault();
+			const form = e.currentTarget;
+			conBoton(form.querySelector("[type=submit]"), async () => {
+			const r = await enviarMovimiento({
+			id_producto: Number($("vProducto").value),
+			tipo_movimiento: "SALIDA",
+			cantidad: Number($("vCantidad").value),
+			motivo: $("vMotivo").value.trim(),
+			});
+			toast(r.mensaje + " Stock: " + r.stock_anterior + " a " + r.stock_actual + ".");
+			form.reset();
+			await cargarTodo();
+			});
+			});
+
+			cargarTodo();
+			})();
+		</script>
+	</body>
+</html>
